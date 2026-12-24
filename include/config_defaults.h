@@ -19,9 +19,10 @@
 #define SAMPLE_PERIOD_MS 5000
 #endif
 
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "0.3.0"
 
 // Topics: telemetry every sample, status is retained "online"/"offline"
 // (the broker publishes "offline" for us if the node drops off).
 #define TOPIC_TELEMETRY MQTT_TOPIC_BASE "/telemetry"
 #define TOPIC_STATUS    MQTT_TOPIC_BASE "/status"
+#define TOPIC_BOOT      MQTT_TOPIC_BASE "/boot"     // retained: firmware version and reset reason

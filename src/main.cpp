@@ -11,6 +11,8 @@
 #include <PubSubClient.h>
 #include <Adafruit_SHT4x.h>
 #include <esp_task_wdt.h>
+#include <esp_system.h>
+#include <ArduinoOTA.h>
 #include "config_defaults.h"
 #include "telemetry.h"
 
@@ -93,6 +95,63 @@ static void sensorTask(void *) {
   }
 }
 
+// ---- boot report ----
+static const char *resetReasonName(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:  return "power_on";
+    case ESP_RST_EXT:      return "external_pin";
+    case ESP_RST_SW:       return "software";
+    case ESP_RST_PANIC:    return "panic";
+    case ESP_RST_INT_WDT:  return "interrupt_watchdog";
+    case ESP_RST_TASK_WDT: return "task_watchdog";
+    case ESP_RST_WDT:      return "other_watchdog";
+    case ESP_RST_DEEPSLEEP:return "deep_sleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SDIO:     return "sdio";
+    default:               return "unknown";
+  }
+}
+
+// Published once per boot (retained), so a crash loop or brownout shows up
+// on the broker even when nobody is watching the serial port.
+static void publishBootReport() {
+  char msg[160];
+  snprintf(msg, sizeof msg,
+           "{\"id\":\"%s\",\"fw\":\"%s\",\"reset\":\"%s\",\"heap\":%u}",
+           DEVICE_ID, FW_VERSION, resetReasonName(esp_reset_reason()),
+           ESP.getFreeHeap());
+  mqtt.publish(TOPIC_BOOT, msg, true);
+}
+
+// ---- OTA ----
+// Enabled only when OTA_PASSWORD is set in config.h.
+static void otaBegin() {
+#ifdef OTA_PASSWORD
+  ArduinoOTA.setHostname(DEVICE_ID);
+  ArduinoOTA.setPassword(OTA_PASSWORD);
+  ArduinoOTA.onStart([] { log_i("OTA update starting"); });
+  // The upload runs inside ArduinoOTA.handle() on netTask, so keep the
+  // watchdog fed while chunks arrive.
+  ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
+    esp_task_wdt_reset();
+    static unsigned int lastPct = 101;
+    unsigned int pct = total ? done * 100 / total : 0;
+    if (pct / 10 != lastPct / 10) log_i("OTA %u%%", pct);
+    lastPct = pct;
+  });
+  ArduinoOTA.onEnd([] { log_i("OTA done, rebooting"); });
+  ArduinoOTA.onError([](ota_error_t e) { log_e("OTA error %u", e); });
+  ArduinoOTA.begin();
+  log_i("OTA ready: hostname %s", DEVICE_ID);
+#endif
+}
+
+static void otaHandle() {
+#ifdef OTA_PASSWORD
+  ArduinoOTA.handle();
+#endif
+}
+
 // ---- network ----
 static bool mqttConnect() {
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
@@ -108,6 +167,8 @@ static bool mqttConnect() {
     return false;
   }
   mqtt.publish(TOPIC_STATUS, "online", true);
+  static bool bootReported = false;
+  if (!bootReported) { publishBootReport(); bootReported = true; }
   log_i("MQTT connected to %s", MQTT_HOST);
   return true;
 }
@@ -118,7 +179,7 @@ static void netTask(void *) {
   WiFi.setAutoReconnect(true);     // the Wi-Fi driver handles re-association
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-  bool wifiWasUp = false;
+  bool wifiWasUp = false, otaStarted = false;
   uint32_t backoffMs = 0, nextAttemptMs = 0;
 
   for (;;) {
@@ -126,9 +187,13 @@ static void netTask(void *) {
     const bool wifiUp = WiFi.status() == WL_CONNECTED;
     if (wifiUp != wifiWasUp) {
       wifiWasUp = wifiUp;
-      if (wifiUp) log_i("Wi-Fi up, IP %s, RSSI %d dBm",
-                        WiFi.localIP().toString().c_str(), WiFi.RSSI());
-      else        log_w("Wi-Fi lost, waiting for the driver to reconnect");
+      if (wifiUp) {
+        log_i("Wi-Fi up, IP %s, RSSI %d dBm",
+              WiFi.localIP().toString().c_str(), WiFi.RSSI());
+        if (!otaStarted) { otaBegin(); otaStarted = true; }
+      } else {
+        log_w("Wi-Fi lost, waiting for the driver to reconnect");
+      }
     }
 
     // Reconnect MQTT without blocking: one attempt, then wait out the backoff.
@@ -157,6 +222,7 @@ static void netTask(void *) {
       }
     }
     mqtt.loop();
+    if (wifiUp) otaHandle();
   }
 }
 

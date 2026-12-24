@@ -11,6 +11,9 @@
 // #define MQTT_USER   "user"                 // leave commented out for an open broker
 // #define MQTT_PASS   "password"
 
+// Over-the-air updates: set a password to enable them (left out = OTA off).
+// #define OTA_PASSWORD "choose-a-long-password"
+
 // Optional settings (defaults are in config_defaults.h):
 // #define MQTT_TOPIC_BASE  "aditya/" DEVICE_ID
 // #define I2C_SDA_PIN      21
