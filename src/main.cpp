@@ -117,9 +117,9 @@ static const char *resetReasonName(esp_reset_reason_t r) {
 static void publishBootReport() {
   char msg[160];
   snprintf(msg, sizeof msg,
-           "{\"id\":\"%s\",\"fw\":\"%s\",\"reset\":\"%s\",\"heap\":%u}",
+           "{\"id\":\"%s\",\"fw\":\"%s\",\"reset\":\"%s\",\"heap\":%lu}",
            DEVICE_ID, FW_VERSION, resetReasonName(esp_reset_reason()),
-           ESP.getFreeHeap());
+           (unsigned long)ESP.getFreeHeap());
   mqtt.publish(TOPIC_BOOT, msg, true);
 }
 
@@ -230,11 +230,11 @@ static void netTask(void *) {
 static void healthTask(void *) {
   esp_task_wdt_add(nullptr);
   for (;;) {
-    log_i("heap free %u B (min %u) | stack left: sensor %u, net %u, health %u",
-          ESP.getFreeHeap(), ESP.getMinFreeHeap(),
-          uxTaskGetStackHighWaterMark(sensorHandle),
-          uxTaskGetStackHighWaterMark(netHandle),
-          uxTaskGetStackHighWaterMark(nullptr));
+    log_i("heap free %lu B (min %lu) | stack left: sensor %u, net %u, health %u",
+          (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(),
+          (unsigned)uxTaskGetStackHighWaterMark(sensorHandle),
+          (unsigned)uxTaskGetStackHighWaterMark(netHandle),
+          (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     esp_task_wdt_reset();
     vTaskDelay(pdMS_TO_TICKS(10000));
   }
