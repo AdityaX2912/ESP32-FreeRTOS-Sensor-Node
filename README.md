@@ -2,8 +2,8 @@
 
 [![build](https://github.com/AdityaX2912/ESP32-FreeRTOS-Sensor-Node/actions/workflows/build.yml/badge.svg)](https://github.com/AdityaX2912/ESP32-FreeRTOS-Sensor-Node/actions/workflows/build.yml)
 
-> 🚧 **In progress.** The firmware builds on Arduino-ESP32 core 2.0.17 and 3.3.5 and its unit tests pass in CI.
-> Hardware testing is next; see the milestones below.
+> 🚧 **In progress.** Running on an ESP32 with an SHT4x sensor, publishing over MQTT. Builds on
+> Arduino-ESP32 core 2.0.17 and 3.3.5 and the unit tests pass in CI. See the milestones below.
 
 Battery-friendly environmental node on an ESP32. It reads temperature and humidity over I2C,
 publishes them over MQTT, and is built to keep running unattended: separate FreeRTOS tasks,
@@ -83,7 +83,8 @@ shows up as a network port in the Arduino IDE, or upload with
 - [x] OTA firmware updates (password protected)
 - [x] Unit tests for payload formatting and backoff (`pio test -e native`)
 - [x] CI: builds on Arduino-ESP32 2.0.17 and 3.3.5, runs the unit tests
-- [ ] Verify on hardware; record serial log and MQTT output in `docs/`
+- [x] Tested on hardware: ESP32 + SHT4x reading and publishing over MQTT
+- [ ] Serial log, MQTT output and photos in [`docs/`](docs/)
 - [ ] MQTT over TLS with certificate pinning
 - [ ] OTA rollback if the new image fails its self-test
 - [ ] Deep sleep between samples; measure average current and estimate battery life
