@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  firmware:
+    name: firmware (Arduino-ESP32 ${{ matrix.core }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["2.0.17", "3.3.5"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@${{ matrix.core }}
+          arduino-cli lib install "Adafruit SHT4x Library" "PubSubClient"
+      - name: Compile
+        run: |
+          tools/make_sketch.sh build/esp32node
+          arduino-cli compile -b esp32:esp32:esp32 --warnings all build/esp32node
+      - name: Compile with OTA and broker login enabled
+        run: |
+          sed -i 's|^// #define OTA_PASSWORD|#define OTA_PASSWORD|; s|^// #define MQTT_USER|#define MQTT_USER|; s|^// #define MQTT_PASS|#define MQTT_PASS|' build/esp32node/config.h
+          arduino-cli compile -b esp32:esp32:esp32 --warnings all build/esp32node
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run telemetry tests on the host
+        run: |
+          git clone --depth 1 https://github.com/ThrowTheSwitch/Unity /tmp/Unity
+          g++ -std=gnu++17 -Wall -Wextra -Werror -Ilib/telemetry -I/tmp/Unity/src \
+            test/test_telemetry/test_telemetry.cpp lib/telemetry/telemetry.cpp /tmp/Unity/src/unity.c \
+            -o /tmp/test_telemetry
+          /tmp/test_telemetry
